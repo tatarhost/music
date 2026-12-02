@@ -4,7 +4,7 @@ import argparse, math, os
 from pathlib import Path
 import numpy as np
 import soundfile as sf
-from scipy.signal import resample_poly
+from scipy.signal import resample_poly, resample
 
 SR, BPM, BARS = 44100, 150, 96
 BEAT = 60.0 / BPM
@@ -75,7 +75,7 @@ def main():
         mix[start:end] += clip * np.array([math.cos(angle), math.sin(angle)], dtype=np.float32) * math.sqrt(2)
 
     loop_len = int(BAR * 4 * SR)
-    loop = resample_poly(s["loop"], loop_len, len(s["loop"]), axis=0).astype(np.float32)
+    loop = resample(s["loop"], loop_len, axis=0).astype(np.float32)
     loop = loop[:loop_len] if len(loop) >= loop_len else np.pad(loop, ((0, loop_len-len(loop)), (0, 0)))
 
     def part(b):
