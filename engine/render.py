@@ -4,7 +4,6 @@ import argparse, math, os
 from pathlib import Path
 import numpy as np
 import soundfile as sf
-from scipy.signal import resample_poly, resample
 
 SR, BPM, BARS = 44100, 150, 96
 BEAT = 60.0 / BPM
@@ -18,11 +17,20 @@ def find_sample(root, folder, tokens):
         raise FileNotFoundError(f"Missing sample: {folder}, {tokens}")
     return matches[0]
 
+def resample_audio(audio, target_length):
+    if target_length <= 0 or len(audio) == 0:
+        return np.zeros((max(0, target_length), audio.shape[1]), dtype=np.float32)
+    positions = np.linspace(0, len(audio) - 1, target_length)
+    old = np.arange(len(audio))
+    return np.stack(
+        [np.interp(positions, old, audio[:, channel]) for channel in range(audio.shape[1])],
+        axis=1
+    ).astype(np.float32)
+
 def load(path):
     audio, rate = sf.read(path, dtype="float32", always_2d=True)
     if rate != SR:
-        g = math.gcd(rate, SR)
-        audio = resample_poly(audio, SR // g, rate // g, axis=0).astype(np.float32)
+        audio = resample_audio(audio, round(len(audio) * SR / rate))
     peak = np.max(np.abs(audio), axis=1)
     ids = np.flatnonzero(peak > 0.002)
     if len(ids):
@@ -75,7 +83,7 @@ def main():
         mix[start:end] += clip * np.array([math.cos(angle), math.sin(angle)], dtype=np.float32) * math.sqrt(2)
 
     loop_len = int(BAR * 4 * SR)
-    loop = resample(s["loop"], loop_len, axis=0).astype(np.float32)
+    loop = resample_audio(s["loop"], loop_len)
     loop = loop[:loop_len] if len(loop) >= loop_len else np.pad(loop, ((0, loop_len-len(loop)), (0, 0)))
 
     def part(b):
