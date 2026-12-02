@@ -1,0 +1,56 @@
+name: Build Tidal Style Remix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "engine/render_tidal.py"
+      - ".github/workflows/build-tidal-style.yml"
+      - "SOURCES.md"
+permissions:
+  contents: read
+concurrency:
+  group: tidal-style-remix
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+      - name: Install audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install --only-binary=:all: -r engine/requirements.txt
+      - name: Fetch pinned CC0 sample library
+        run: |
+          mkdir -p assets
+          git init assets/phazite-sounds
+          git -C assets/phazite-sounds remote add origin https://github.com/august-byrne/phazite-sounds.git
+          git -C assets/phazite-sounds fetch --depth 1 origin bd71faf5035e8aa278ebfe3f4dc68804ae7bc5ca
+          git -C assets/phazite-sounds checkout --detach FETCH_HEAD
+          test -f assets/phazite-sounds/LICENSE.txt
+          grep -qi "CC0" assets/phazite-sounds/README.md
+      - name: Render sample-only EDM arrangement
+        run: python engine/render_tidal.py --samples assets/phazite-sounds/pack --output dist
+      - name: Verify audio exports
+        run: |
+          test -s dist/TIDAL_STYLE_001.wav
+          test -s dist/TIDAL_STYLE_001.mp3
+          test -s dist/PROVENANCE.txt
+          ffprobe -v error -show_entries format=duration -of default=nw=1 dist/TIDAL_STYLE_001.wav
+      - name: Upload finished remix
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidal-style-remix
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
